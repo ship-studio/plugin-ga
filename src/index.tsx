@@ -130,48 +130,122 @@ const GA_CSS = `
 /* Dropdown */
 .ga-dropdown-wrapper {
   position: relative;
-  display: inline-block;
 }
 
 .ga-dropdown {
   position: absolute;
-  top: calc(100% + 4px);
+  top: 100%;
   right: 0;
-  min-width: 240px;
-  border-radius: 8px;
-  overflow: hidden;
-  z-index: 9999;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  padding-top: 4px;
+  z-index: 100;
 }
 
-.ga-dropdown-item {
+.ga-dropdown-inner {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  min-width: 200px;
+  max-width: 320px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.ga-dropdown-inner button {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  font-size: 12px;
-  cursor: pointer;
-  border: none;
-  background: transparent;
-  color: inherit;
   width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 6px;
   text-align: left;
-  text-decoration: none;
   font-family: inherit;
 }
 
-.ga-dropdown-item:hover {
-  background: var(--bg-tertiary, rgba(255,255,255,0.05));
+.ga-dropdown-inner button:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
 }
 
-.ga-dropdown-item:disabled {
+.ga-dropdown-inner button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
+.ga-dropdown-inner button svg {
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+.ga-dropdown-inner button:hover svg {
+  opacity: 1;
+}
+
+.ga-site-url {
+  flex: 1;
+  min-width: 0;
+  font-family: monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ga-dropdown-divider {
   height: 1px;
-  margin: 0;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.ga-badge {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  padding: 3px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.ga-badge-live {
+  color: rgba(74, 222, 128, 0.9);
+  background: rgba(74, 222, 128, 0.12);
+}
+
+.ga-badge-dash {
+  color: rgba(251, 191, 36, 0.9);
+  background: rgba(251, 191, 36, 0.12);
+}
+
+/* Dropdown action items (smaller, muted) */
+.ga-dropdown-action {
+  color: var(--text-muted) !important;
+  font-size: 12px !important;
+  padding: 8px 12px !important;
+  gap: 6px !important;
+}
+
+.ga-dropdown-action:hover {
+  color: var(--text-secondary) !important;
+}
+
+.ga-dropdown-action svg {
+  opacity: 0.6;
+}
+
+.ga-dropdown-action:hover svg {
+  opacity: 1;
+}
+
+.ga-dropdown-action.ga-action-danger:hover {
+  color: var(--error, #ef4444) !important;
+}
+
+.ga-dropdown-action.ga-action-danger:hover svg {
+  color: var(--error, #ef4444);
 }
 
 .ga-active-users-row {
@@ -180,6 +254,7 @@ const GA_CSS = `
   gap: 8px;
   padding: 10px 12px;
   font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .ga-active-dot {
@@ -1523,6 +1598,15 @@ function AnalyticsModal({
 // ConnectedDropdown
 // ---------------------------------------------------------------------------
 
+function DisconnectIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
 function ConnectedDropdown({
   config,
   theme,
@@ -1588,64 +1672,70 @@ function ConnectedDropdown({
 
   return (
     <>
-      <div className="ga-dropdown" style={{ background: theme.bgPrimary, border: `1px solid ${theme.border}` }}>
-        {/* Active users (CONNECTED only) */}
-        {isConnected && activeUsers !== null && (
-          <>
-            <div className="ga-active-users-row">
-              <span className="ga-active-dot" />
-              <span style={{ fontWeight: 600 }}>{activeUsers}</span>
-              <span style={{ opacity: 0.5, fontSize: 11 }}>active now</span>
-            </div>
-            <div className="ga-dropdown-divider" style={{ background: theme.border }} />
-          </>
-        )}
+      <div className="ga-dropdown">
+        <div className="ga-dropdown-inner">
+          {/* Active users (CONNECTED only) */}
+          {isConnected && activeUsers !== null && (
+            <>
+              <div className="ga-active-users-row">
+                <span className="ga-active-dot" />
+                <span style={{ fontWeight: 600 }}>{activeUsers}</span>
+                <span style={{ opacity: 0.5, fontSize: 11 }}>active now</span>
+              </div>
+              <div className="ga-dropdown-divider" />
+            </>
+          )}
 
-        {/* View Analytics (CONNECTED only) */}
-        {isConnected && (
-          <button className="ga-dropdown-item" onClick={() => setShowAnalytics(true)}>
-            <ChartIcon size={12} />
-            View Analytics
+          {/* View Analytics (CONNECTED only) */}
+          {isConnected && (
+            <button onClick={(e) => { e.stopPropagation(); setShowAnalytics(true); }}>
+              <span className="ga-badge ga-badge-live">Live</span>
+              <span className="ga-site-url">View Analytics</span>
+              <ChartIcon size={12} />
+            </button>
+          )}
+
+          {/* Open GA Dashboard */}
+          <button
+            onClick={(e) => { e.stopPropagation(); actions.openUrl(dashboardUrl); }}
+          >
+            <span className="ga-badge ga-badge-dash">Dash</span>
+            <span className="ga-site-url">analytics.google.com</span>
+            <ExternalLinkIcon size={12} />
           </button>
-        )}
 
-        {/* Open GA Dashboard */}
-        <button
-          className="ga-dropdown-item"
-          onClick={() => actions.openUrl(dashboardUrl)}
-        >
-          <ExternalLinkIcon size={12} />
-          Open GA Dashboard
-        </button>
+          <div className="ga-dropdown-divider" />
 
-        <div className="ga-dropdown-divider" style={{ background: theme.border }} />
+          {/* Inject / Update Tracking */}
+          <button
+            className="ga-dropdown-action"
+            onClick={(e) => { e.stopPropagation(); handleInject(); }}
+            disabled={injecting}
+          >
+            <CodeIcon size={12} />
+            {injecting ? 'Injecting...' : 'Inject/Update Tracking'}
+          </button>
 
-        {/* Inject / Update Tracking */}
-        <button
-          className="ga-dropdown-item"
-          onClick={handleInject}
-          disabled={injecting}
-        >
-          <CodeIcon size={12} />
-          {injecting ? 'Injecting...' : 'Inject/Update Tracking'}
-        </button>
+          {/* Settings */}
+          <button
+            className="ga-dropdown-action"
+            onClick={(e) => { e.stopPropagation(); onSettings(); }}
+          >
+            <SettingsIcon size={12} />
+            Settings
+          </button>
 
-        {/* Settings */}
-        <button className="ga-dropdown-item" onClick={onSettings}>
-          <SettingsIcon size={12} />
-          Settings
-        </button>
+          <div className="ga-dropdown-divider" />
 
-        <div className="ga-dropdown-divider" style={{ background: theme.border }} />
-
-        {/* Disconnect */}
-        <button
-          className="ga-dropdown-item"
-          onClick={onDisconnect}
-          style={{ color: theme.error, justifyContent: 'center' }}
-        >
-          Disconnect
-        </button>
+          {/* Disconnect */}
+          <button
+            className="ga-dropdown-action ga-action-danger"
+            onClick={(e) => { e.stopPropagation(); onDisconnect(); }}
+          >
+            <DisconnectIcon size={12} />
+            Disconnect
+          </button>
+        </div>
       </div>
 
       {showAnalytics && (
