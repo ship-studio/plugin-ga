@@ -63,15 +63,20 @@ interface PluginContextValue {
 const _w = window as any;
 
 function usePluginContext(): PluginContextValue {
+  const ctx = usePluginContextMaybe();
+  if (!ctx) throw new Error('Plugin context not available.');
+  return ctx;
+}
+
+function usePluginContextMaybe(): PluginContextValue | null {
   const React = _w.__SHIPSTUDIO_REACT__;
   const CtxRef = _w.__SHIPSTUDIO_PLUGIN_CONTEXT_REF__;
 
   if (CtxRef && React?.useContext) {
-    const ctx = React.useContext(CtxRef) as PluginContextValue | null;
-    if (ctx) return ctx;
+    return React.useContext(CtxRef) as PluginContextValue | null;
   }
 
-  throw new Error('Plugin context not available.');
+  return null;
 }
 
 function useShell() { return usePluginContext().shell; }
@@ -1755,7 +1760,15 @@ function ConnectedDropdown({
 // ---------------------------------------------------------------------------
 
 function GAToolbar() {
-  const ctx = usePluginContext();
+  const ctx = usePluginContextMaybe();
+
+  // Rendered outside PluginContext.Provider (e.g. plugin manager icon preview)
+  if (!ctx) return null;
+
+  return <GAToolbarInner ctx={ctx} />;
+}
+
+function GAToolbarInner({ ctx }: { ctx: PluginContextValue }) {
   const shell = ctx.shell;
   const storage = ctx.storage;
   const showToast = ctx.actions.showToast;
