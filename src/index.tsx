@@ -638,6 +638,25 @@ function CodeIcon({ size = 14 }: { size?: number }) {
 }
 
 // ---------------------------------------------------------------------------
+// Cross-platform file helpers
+// ---------------------------------------------------------------------------
+// Ship Studio's shell.exec() spawns commands directly without a shell, so
+// POSIX tools (`cat`, `test`, `sh`) don't exist on Windows PATH and the host
+// rejects them. Route all file reads/checks through Node instead — same
+// approach as the fix shipped in plugin-vercel (commit b0a23cc).
+
+// Read a UTF-8 file via Node (cross-platform replacement for `cat`). exit_code
+// is 1 when the file is missing, matching the previous `cat` behavior.
+function readFile(
+  shell: PluginContextValue['shell'],
+  path: string,
+  options?: { timeout?: number }
+): Promise<{ stdout: string; stderr: string; exit_code: number }> {
+  const script = `try{process.stdout.write(require('fs').readFileSync(process.argv[1],'utf8'))}catch(e){process.exit(1)}`;
+  return shell.exec('node', ['-e', script, path], options ?? { timeout: 10 });
+}
+
+// ---------------------------------------------------------------------------
 // Framework Detection
 // ---------------------------------------------------------------------------
 
@@ -646,7 +665,7 @@ async function detectFramework(
 ): Promise<FrameworkInfo | null> {
   let pkgJson = '';
   try {
-    const result = await shell.exec('cat', ['package.json']);
+    const result = await readFile(shell, 'package.json', { timeout: 10 });
     if (result.exit_code === 0) {
       pkgJson = result.stdout;
     }
@@ -659,18 +678,32 @@ async function detectFramework(
     return depRegex.test(pkgJson);
   };
 
+  // Cross-platform replacement for `test -f` (POSIX `test` doesn't exist on
+  // Windows).
   const fileExists = async (path: string): Promise<boolean> => {
     try {
-      const result = await shell.exec('test', ['-f', path]);
+      const script = `process.exit(require('fs').statSync(process.argv[1],{throwIfNoEntry:false})?.isFile()?0:1)`;
+      const result = await shell.exec('node', ['-e', script, path], { timeout: 10 });
       return result.exit_code === 0;
     } catch {
       return false;
     }
   };
 
+  // Cross-platform replacement for `sh -c "ls <pattern> | head -1"`: lists the
+  // pattern's directory via Node and returns the first name matching the
+  // `*`-glob, in the same sorted order `ls` produced.
   const findFirstGlob = async (pattern: string): Promise<string | null> => {
     try {
-      const result = await shell.exec('sh', ['-c', `ls ${pattern} 2>/dev/null | head -1`]);
+      const script = [
+        `const fs=require('fs'),p=require('path');`,
+        `const pat=process.argv[1];`,
+        `const dir=p.posix.dirname(pat),base=p.posix.basename(pat);`,
+        `const re=new RegExp('^'+base.split('*').map(s=>s.replace(/[.*+?^\${}()|[\\]\\\\]/g,'\\\\$&')).join('.*')+'$');`,
+        `const names=fs.readdirSync(dir).filter(n=>re.test(n)).sort();`,
+        `if(names.length)process.stdout.write(dir+'/'+names[0]);`,
+      ].join('');
+      const result = await shell.exec('node', ['-e', script, pattern], { timeout: 10 });
       if (result.exit_code === 0 && result.stdout.trim()) {
         return result.stdout.trim();
       }
@@ -786,7 +819,8 @@ async function injectTrackingCode(
   const nodeScript = buildInjectionScript(measurementId, targetFile, method);
 
   try {
-    const result = await shell.exec('node', ['-e', nodeScript], { timeout: 15000 });
+    // timeout is in seconds (15000 read as ms would clamp to the 600s ceiling)
+    const result = await shell.exec('node', ['-e', nodeScript], { timeout: 15 });
     if (result.exit_code === 0) {
       const output = result.stdout.trim();
       if (output.startsWith('ERROR:')) {
@@ -1445,7 +1479,7 @@ function AnalyticsModal({
 
     try {
       const script = buildFetchScript(config.propertyId, config.serviceAccountKeyPath, range);
-      const result = await shell.exec('node', ['-e', script], { timeout: 30000 });
+      const result = await shell.exec('node', ['-e', script], { timeout: 30 });
 
       if (result.exit_code === 0 && result.stdout.trim()) {
         const parsed = JSON.parse(result.stdout.trim());
@@ -1648,7 +1682,7 @@ function ConnectedDropdown({
     async function fetchActive() {
       try {
         const script = buildRealtimeScript(config.propertyId!, config.serviceAccountKeyPath!);
-        const result = await shell.exec('node', ['-e', script], { timeout: 15000 });
+        const result = await shell.exec('node', ['-e', script], { timeout: 15 });
         if (!cancelled && result.exit_code === 0 && result.stdout.trim()) {
           const parsed = JSON.parse(result.stdout.trim());
           if (!parsed.error) {
