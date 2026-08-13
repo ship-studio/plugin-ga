@@ -501,10 +501,14 @@ function CodeIcon({ size = 14 }) {
     /* @__PURE__ */ jsx("polyline", { points: "8 6 2 12 8 18" })
   ] });
 }
+function readFile(shell, path, options) {
+  const script = `try{process.stdout.write(require('fs').readFileSync(process.argv[1],'utf8'))}catch(e){process.exit(1)}`;
+  return shell.exec("node", ["-e", script, path], options ?? { timeout: 10 });
+}
 async function detectFramework(shell) {
   let pkgJson = "";
   try {
-    const result = await shell.exec("cat", ["package.json"]);
+    const result = await readFile(shell, "package.json", { timeout: 10 });
     if (result.exit_code === 0) {
       pkgJson = result.stdout;
     }
@@ -516,7 +520,8 @@ async function detectFramework(shell) {
   };
   const fileExists = async (path) => {
     try {
-      const result = await shell.exec("test", ["-f", path]);
+      const script = `process.exit(require('fs').statSync(process.argv[1],{throwIfNoEntry:false})?.isFile()?0:1)`;
+      const result = await shell.exec("node", ["-e", script, path], { timeout: 10 });
       return result.exit_code === 0;
     } catch {
       return false;
@@ -524,7 +529,15 @@ async function detectFramework(shell) {
   };
   const findFirstGlob = async (pattern) => {
     try {
-      const result = await shell.exec("sh", ["-c", `ls ${pattern} 2>/dev/null | head -1`]);
+      const script = [
+        `const fs=require('fs'),p=require('path');`,
+        `const pat=process.argv[1];`,
+        `const dir=p.posix.dirname(pat),base=p.posix.basename(pat);`,
+        `const re=new RegExp('^'+base.split('*').map(s=>s.replace(/[.*+?^\${}()|[\\]\\\\]/g,'\\\\$&')).join('.*')+'$');`,
+        `const names=fs.readdirSync(dir).filter(n=>re.test(n)).sort();`,
+        `if(names.length)process.stdout.write(dir+'/'+names[0]);`
+      ].join("");
+      const result = await shell.exec("node", ["-e", script, pattern], { timeout: 10 });
       if (result.exit_code === 0 && result.stdout.trim()) {
         return result.stdout.trim();
       }
@@ -574,7 +587,7 @@ async function injectTrackingCode(shell, measurementId, framework) {
   const { targetFile, method } = framework;
   const nodeScript = buildInjectionScript(measurementId, targetFile, method);
   try {
-    const result = await shell.exec("node", ["-e", nodeScript], { timeout: 15e3 });
+    const result = await shell.exec("node", ["-e", nodeScript], { timeout: 15 });
     if (result.exit_code === 0) {
       const output = result.stdout.trim();
       if (output.startsWith("ERROR:")) {
@@ -1179,7 +1192,7 @@ function AnalyticsModal({
     setError(null);
     try {
       const script = buildFetchScript(config.propertyId, config.serviceAccountKeyPath, range);
-      const result = await shell.exec("node", ["-e", script], { timeout: 3e4 });
+      const result = await shell.exec("node", ["-e", script], { timeout: 30 });
       if (result.exit_code === 0 && result.stdout.trim()) {
         const parsed = JSON.parse(result.stdout.trim());
         if (parsed.error) {
@@ -1323,7 +1336,7 @@ function ConnectedDropdown({
     async function fetchActive() {
       try {
         const script = buildRealtimeScript(config.propertyId, config.serviceAccountKeyPath);
-        const result = await shell.exec("node", ["-e", script], { timeout: 15e3 });
+        const result = await shell.exec("node", ["-e", script], { timeout: 15 });
         if (!cancelled && result.exit_code === 0 && result.stdout.trim()) {
           const parsed = JSON.parse(result.stdout.trim());
           if (!parsed.error) {
